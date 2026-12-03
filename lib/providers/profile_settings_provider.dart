@@ -1,14 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../models/bill_model.dart';
 import '../services/api_service.dart';
 import '../services/notifications.dart';
 import '../utils/currency_formatter.dart';
 
 class ProfileSettingsProvider extends ChangeNotifier {
-  // Used only once to transfer preferences from the previous local-storage
-  // version into MySQL. New settings are saved through ApiService.
   final SharedPreferencesAsync _legacyStorage = SharedPreferencesAsync();
 
   static const String _nameKey = 'moneymate_profile_name';

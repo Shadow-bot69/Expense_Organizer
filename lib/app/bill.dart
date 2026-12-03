@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 import '../style/style.dart';
 import '../models/bill_model.dart';
 import '../providers/money_provider.dart';
