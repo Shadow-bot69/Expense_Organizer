@@ -1,10 +1,12 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../style/style.dart';
 import '../models/transaction_model.dart';
 import '../providers/money_provider.dart';
+import '../providers/profile_settings_provider.dart';
+import '../utils/currency_formatter.dart';
+import '../widgets/api_status_banner.dart';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({super.key});
@@ -16,7 +18,7 @@ class TransactionsScreen extends StatefulWidget {
 class _TransactionsScreenState extends State<TransactionsScreen> {
   String selectedFilter = 'All';
 
-  // Available transaction categories
+  // Available categories
   List<String> getCategories(String type) {
     if (type == 'Income') {
       return ['Salary', 'Freelance', 'Business', 'Other'];
@@ -48,11 +50,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return allTransactions;
   }
 
-  // Format amount
-  String formatAmount(double amount) {
-    return 'Rs. ${amount.toStringAsFixed(0)}';
-  }
-
   // Format date
   String formatDate(DateTime date) {
     if (DateUtils.isSameDay(date, DateTime.now())) {
@@ -74,33 +71,41 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final result = await showTransactionDialog();
 
     if (result != null && mounted) {
-      context.read<MoneyProvider>().addTransaction(result);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Transaction added successfully!'),
-        ),
-      );
+      try {
+        await context.read<MoneyProvider>().addTransaction(result);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction added successfully!')),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add transaction: $error')),
+        );
+      }
     }
   }
 
   // Edit transaction
   Future<void> editTransaction(TransactionModel transaction) async {
-    final result = await showTransactionDialog(
-      transaction: transaction,
-    );
+    final result = await showTransactionDialog(transaction: transaction);
 
     if (result != null && mounted) {
-      context.read<MoneyProvider>().updateTransaction(
-            transaction,
-            result,
-          );
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Transaction updated successfully!'),
-        ),
-      );
+      try {
+        await context.read<MoneyProvider>().updateTransaction(
+          transaction,
+          result,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction updated successfully!')),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update transaction: $error')),
+        );
+      }
     }
   }
 
@@ -109,6 +114,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     TransactionModel? transaction,
   }) async {
     final isEditing = transaction != null;
+    final currencySymbol = context.read<ProfileSettingsProvider>().currencySymbol;
 
     final titleController = TextEditingController(
       text: transaction?.title ?? '',
@@ -123,11 +129,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     String type = transaction == null
         ? 'Expense'
         : transaction.isIncome
-            ? 'Income'
-            : 'Expense';
+        ? 'Income'
+        : 'Expense';
 
-    String category = transaction?.category ??
-        (type == 'Income' ? 'Salary' : 'Food');
+    String category =
+        transaction?.category ?? (type == 'Income' ? 'Salary' : 'Food');
+
+    // Use the original date when editing, or today's date when adding.
+    DateTime selectedDate = transaction?.date ?? DateTime.now();
 
     final result = await showDialog<TransactionModel>(
       context: context,
@@ -137,9 +146,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             final categories = getCategories(type);
 
             return AlertDialog(
-              title: Text(
-                isEditing ? 'Edit Transaction' : 'Add Transaction',
-              ),
+              title: Text(isEditing ? 'Edit Transaction' : 'Add Transaction'),
               content: SingleChildScrollView(
                 child: Form(
                   key: formKey,
@@ -158,6 +165,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           if (value == null || value.trim().isEmpty) {
                             return 'Please enter a title';
                           }
+
                           return null;
                         },
                       ),
@@ -167,19 +175,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       // Transaction amount
                       TextFormField(
                         controller: amountController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(
+                        keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (Rs.)',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.currency_rupee),
+                        decoration: InputDecoration(
+                          labelText: 'Amount ($currencySymbol)',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.payments_outlined),
                         ),
                         validator: (value) {
-                          final amount = double.tryParse(
-                            value?.trim() ?? '',
-                          );
+                          final amount = double.tryParse(value?.trim() ?? '');
 
                           if (amount == null || amount <= 0) {
                             return 'Enter a valid amount';
@@ -193,7 +198,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
                       // Transaction type
                       DropdownButtonFormField<String>(
-                        value: type,
+                        initialValue: type,
                         decoration: const InputDecoration(
                           labelText: 'Transaction Type',
                           border: OutlineInputBorder(),
@@ -208,9 +213,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           if (value != null) {
                             setDialogState(() {
                               type = value;
-                              category = value == 'Income'
-                                  ? 'Salary'
-                                  : 'Food';
+                              category = value == 'Income' ? 'Salary' : 'Food';
                             });
                           }
                         },
@@ -220,7 +223,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
                       // Transaction category
                       DropdownButtonFormField<String>(
-                        value: categories.contains(category)
+                        key: ValueKey(type),
+                        initialValue: categories.contains(category)
                             ? category
                             : categories.first,
                         decoration: const InputDecoration(
@@ -241,6 +245,40 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           }
                         },
                       ),
+
+                      const SizedBox(height: 15),
+
+                      // Transaction date
+                      InkWell(
+                        onTap: () async {
+                          final pickedDate = await showDatePicker(
+                            context: context,
+                            initialDate: selectedDate,
+                            firstDate: DateTime(1900),
+                            lastDate: DateTime(2100),
+                          );
+
+                          if (pickedDate != null) {
+                            setDialogState(() {
+                              selectedDate = pickedDate;
+                            });
+                          }
+                        },
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Transaction Date',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.calendar_month),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(formatDate(selectedDate)),
+                              const Icon(Icons.date_range),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -252,7 +290,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   },
                   child: const Text('Cancel'),
                 ),
-
                 ElevatedButton(
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
@@ -261,10 +298,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         TransactionModel(
                           title: titleController.text.trim(),
                           category: category,
-                          amount: double.parse(
-                            amountController.text.trim(),
-                          ),
-                          date: transaction?.date ?? DateTime.now(),
+                          amount: double.parse(amountController.text.trim()),
+                          date: selectedDate,
                           isIncome: type == 'Income',
                         ),
                       );
@@ -286,17 +321,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   // Delete transaction
-  Future<void> deleteTransaction(
-    TransactionModel transaction,
-  ) async {
+  Future<void> deleteTransaction(TransactionModel transaction) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Delete Transaction?'),
-          content: Text(
-            'Do you want to delete "${transaction.title}"?',
-          ),
+          content: Text('Do you want to delete "${transaction.title}"?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -319,19 +350,30 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      context.read<MoneyProvider>().deleteTransaction(transaction);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Transaction deleted successfully!'),
-        ),
-      );
+      try {
+        await context.read<MoneyProvider>().deleteTransaction(transaction);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction deleted successfully!')),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete transaction: $error')),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final moneyProvider = context.watch<MoneyProvider>();
+    final profileSettings = context.watch<ProfileSettingsProvider>();
+    String formatAmount(double amount) => CurrencyFormatter.format(
+      amount,
+      profileSettings.currencyCode,
+    );
+
 
     final filteredTransactions = getFilteredTransactions(
       moneyProvider.transactions,
@@ -341,10 +383,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       appBar: AppBar(
         title: const Text(
           'Transactions',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.text,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text),
         ),
         actions: [
           IconButton(
@@ -359,18 +398,18 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           const SizedBox(width: 8),
         ],
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ApiStatusBanner(
+              isLoading: moneyProvider.isLoading,
+              error: moneyProvider.error,
+            ),
             const Text(
               'Track your money',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.grey,
-              ),
+              style: TextStyle(fontSize: 14, color: AppColors.grey),
             ),
 
             const SizedBox(height: 20),
@@ -387,9 +426,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     background: AppColors.lightGreen,
                   ),
                 ),
-
                 const SizedBox(width: 12),
-
                 Expanded(
                   child: _SummaryCard(
                     title: 'Total Expenses',
@@ -404,7 +441,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
             const SizedBox(height: 28),
 
-            // Transaction history
+            // Transaction history heading
             const Text(
               'Transaction History',
               style: TextStyle(
@@ -427,9 +464,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   selected: isSelected,
                   selectedColor: AppColors.lightPurple,
                   labelStyle: TextStyle(
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.grey,
+                    color: isSelected ? AppColors.primary : AppColors.grey,
                     fontWeight: FontWeight.w600,
                   ),
                   onSelected: (selected) {
@@ -450,9 +485,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   padding: EdgeInsets.all(30),
                   child: Text(
                     'No transactions found.',
-                    style: TextStyle(
-                      color: AppColors.grey,
-                    ),
+                    style: TextStyle(color: AppColors.grey),
                   ),
                 ),
               )
@@ -505,19 +538,12 @@ class _SummaryCard extends StatelessWidget {
             backgroundColor: background,
             child: Icon(icon, color: color),
           ),
-
           const SizedBox(height: 13),
-
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.grey,
-            ),
+            style: const TextStyle(fontSize: 12, color: AppColors.grey),
           ),
-
           const SizedBox(height: 6),
-
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
@@ -597,7 +623,7 @@ class _TransactionTile extends StatelessWidget {
                 : AppColors.lightRed,
             child: Icon(
               getCategoryIcon(),
-              color: isIncome ? const Color.fromARGB(255, 28, 175, 116) : const Color.fromARGB(255, 222, 76, 91),
+              color: isIncome ? AppColors.green : AppColors.red,
             ),
           ),
 
@@ -614,15 +640,10 @@ class _TransactionTile extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
                 const SizedBox(height: 5),
-
                 Text(
                   '${transaction.category} • $date',
-                  style: const TextStyle(
-                    color: AppColors.grey,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: AppColors.grey, fontSize: 12),
                 ),
               ],
             ),
@@ -647,7 +668,7 @@ class _TransactionTile extends StatelessWidget {
               }
             },
             itemBuilder: (context) => [
-              const PopupMenuItem(
+              const PopupMenuItem<String>(
                 value: 'edit',
                 child: Row(
                   children: [
@@ -657,20 +678,13 @@ class _TransactionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              const PopupMenuItem<String>(
                 value: 'delete',
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.delete_outline,
-                      color: AppColors.red,
-                      size: 20,
-                    ),
+                    Icon(Icons.delete_outline, color: AppColors.red, size: 20),
                     SizedBox(width: 10),
-                    Text(
-                      'Delete',
-                      style: TextStyle(color: AppColors.red),
-                    ),
+                    Text('Delete', style: TextStyle(color: AppColors.red)),
                   ],
                 ),
               ),

@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../style/style.dart';
 import '../providers/money_provider.dart';
+import '../providers/profile_settings_provider.dart';
+import '../utils/currency_formatter.dart';
+import '../widgets/api_status_banner.dart';
 
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({super.key});
-
-  String formatAmount(double amount) {
-    return 'Rs. ${amount.toStringAsFixed(0)}';
-  }
 
   @override
   Widget build(BuildContext context) {
     // Get shared financial data
     final moneyProvider = context.watch<MoneyProvider>();
+    final profileSettings = context.watch<ProfileSettingsProvider>();
+    String formatAmount(double amount) => CurrencyFormatter.format(
+      amount,
+      profileSettings.currencyCode,
+    );
+
 
     final totalIncome = moneyProvider.totalIncome;
     final totalExpenses = moneyProvider.totalExpenses;
     final savings = totalIncome - totalExpenses;
 
-    final savingsRate = totalIncome > 0
-        ? savings / totalIncome
-        : 0.0;
+    final savingsRate = totalIncome > 0 ? savings / totalIncome : 0.0;
 
     // Calculate spending by category
     final Map<String, double> expensesByCategory = {};
@@ -43,11 +47,7 @@ class ReportsScreen extends StatelessWidget {
     final now = DateTime.now();
 
     final monthlyExpenses = List.generate(6, (index) {
-      final monthDate = DateTime(
-        now.year,
-        now.month - (5 - index),
-        1,
-      );
+      final monthDate = DateTime(now.year, now.month - (5 - index), 1);
 
       final amount = moneyProvider.transactions
           .where((transaction) {
@@ -55,10 +55,7 @@ class ReportsScreen extends StatelessWidget {
                 transaction.date.year == monthDate.year &&
                 transaction.date.month == monthDate.month;
           })
-          .fold<double>(
-            0.0,
-            (sum, transaction) => sum + transaction.amount,
-          );
+          .fold<double>(0.0, (sum, transaction) => sum + transaction.amount);
 
       return _MonthExpense(
         month: _getMonthName(monthDate.month),
@@ -70,10 +67,7 @@ class ReportsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text(
           'Reports & Analytics',
-          style: TextStyle(
-            color: AppColors.text,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: AppColors.text, fontWeight: FontWeight.bold),
         ),
       ),
 
@@ -82,12 +76,13 @@ class ReportsScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ApiStatusBanner(
+              isLoading: moneyProvider.isLoading,
+              error: moneyProvider.error,
+            ),
             const Text(
               'Understand your finances',
-              style: TextStyle(
-                color: AppColors.grey,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: AppColors.grey, fontSize: 14),
             ),
 
             const SizedBox(height: 20),
@@ -98,10 +93,7 @@ class ReportsScreen extends StatelessWidget {
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [
-                    AppColors.primary,
-                    AppColors.secondary,
-                  ],
+                  colors: [AppColors.primary, AppColors.secondary],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -112,10 +104,7 @@ class ReportsScreen extends StatelessWidget {
                 children: [
                   const Text(
                     'Net Savings',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 15,
-                    ),
+                    style: TextStyle(color: Colors.white70, fontSize: 15),
                   ),
 
                   const SizedBox(height: 10),
@@ -141,10 +130,7 @@ class ReportsScreen extends StatelessWidget {
                       SizedBox(width: 8),
                       Text(
                         'Income minus expenses',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                     ],
                   ),
@@ -208,17 +194,12 @@ class ReportsScreen extends StatelessWidget {
 
             const Text(
               'Your expenses over the last six months',
-              style: TextStyle(
-                color: AppColors.grey,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: AppColors.grey, fontSize: 12),
             ),
 
             const SizedBox(height: 15),
 
-            _MonthlyExpenseChart(
-              expenses: monthlyExpenses,
-            ),
+            _MonthlyExpenseChart(expenses: monthlyExpenses),
 
             const SizedBox(height: 28),
 
@@ -236,10 +217,7 @@ class ReportsScreen extends StatelessWidget {
 
             const Text(
               'See where your money goes',
-              style: TextStyle(
-                color: AppColors.grey,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: AppColors.grey, fontSize: 12),
             ),
 
             const SizedBox(height: 16),
@@ -250,9 +228,7 @@ class ReportsScreen extends StatelessWidget {
                   padding: EdgeInsets.all(25),
                   child: Text(
                     'No expense records available yet.',
-                    style: TextStyle(
-                      color: AppColors.grey,
-                    ),
+                    style: TextStyle(color: AppColors.grey),
                   ),
                 ),
               )
@@ -286,10 +262,7 @@ class ReportsScreen extends StatelessWidget {
                 children: [
                   const Row(
                     children: [
-                      Icon(
-                        Icons.lightbulb_outline,
-                        color: AppColors.green,
-                      ),
+                      Icon(Icons.lightbulb_outline, color: AppColors.green),
                       SizedBox(width: 8),
                       Text(
                         'Savings Summary',
@@ -317,10 +290,7 @@ class ReportsScreen extends StatelessWidget {
 
                   const Text(
                     'Savings rate',
-                    style: TextStyle(
-                      color: AppColors.grey,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: AppColors.grey, fontSize: 12),
                   ),
 
                   const SizedBox(height: 7),
@@ -331,8 +301,7 @@ class ReportsScreen extends StatelessWidget {
                       value: savingsRate.clamp(0.0, 1.0),
                       minHeight: 10,
                       backgroundColor: Colors.white,
-                      valueColor:
-                          const AlwaysStoppedAnimation<Color>(
+                      valueColor: const AlwaysStoppedAnimation<Color>(
                         AppColors.green,
                       ),
                     ),
@@ -362,9 +331,18 @@ class ReportsScreen extends StatelessWidget {
   // Month names
   static String _getMonthName(int month) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr',
-      'May', 'Jun', 'Jul', 'Aug',
-      'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
 
     return months[month - 1];
@@ -416,19 +394,14 @@ class _MonthExpense {
   final String month;
   final double amount;
 
-  const _MonthExpense({
-    required this.month,
-    required this.amount,
-  });
+  const _MonthExpense({required this.month, required this.amount});
 }
 
 // Monthly expense chart
 class _MonthlyExpenseChart extends StatelessWidget {
   final List<_MonthExpense> expenses;
 
-  const _MonthlyExpenseChart({
-    required this.expenses,
-  });
+  const _MonthlyExpenseChart({required this.expenses});
 
   @override
   Widget build(BuildContext context) {
@@ -455,8 +428,7 @@ class _MonthlyExpenseChart extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: expenses.map((expense) {
-            final barHeight =
-                (expense.amount / maxAmount) * 115;
+            final barHeight = (expense.amount / maxAmount) * 115;
 
             return Expanded(
               child: Column(
@@ -466,10 +438,7 @@ class _MonthlyExpenseChart extends StatelessWidget {
                     expense.amount == 0
                         ? '0'
                         : '${(expense.amount / 1000).toStringAsFixed(1)}k',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.grey,
-                    ),
+                    style: const TextStyle(fontSize: 10, color: AppColors.grey),
                   ),
 
                   const SizedBox(height: 8),
@@ -478,8 +447,7 @@ class _MonthlyExpenseChart extends StatelessWidget {
                     width: 23,
                     height: barHeight,
                     decoration: BoxDecoration(
-                      color: expense.month ==
-                              _getCurrentMonth()
+                      color: expense.month == _getCurrentMonth()
                           ? AppColors.primary
                           : AppColors.lightPurple,
                       borderRadius: BorderRadius.circular(7),
@@ -490,10 +458,7 @@ class _MonthlyExpenseChart extends StatelessWidget {
 
                   Text(
                     expense.month,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.grey,
-                    ),
+                    style: const TextStyle(fontSize: 11, color: AppColors.grey),
                   ),
                 ],
               ),
@@ -506,9 +471,18 @@ class _MonthlyExpenseChart extends StatelessWidget {
 
   String _getCurrentMonth() {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr',
-      'May', 'Jun', 'Jul', 'Aug',
-      'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
 
     return months[DateTime.now().month - 1];
@@ -552,10 +526,7 @@ class _OverviewCard extends StatelessWidget {
 
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.grey,
-            ),
+            style: const TextStyle(fontSize: 12, color: AppColors.grey),
           ),
 
           const SizedBox(height: 6),
@@ -608,12 +579,8 @@ class _CategoryRow extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor: color.withOpacity(0.12),
-                child: Icon(
-                  icon,
-                  color: color,
-                  size: 20,
-                ),
+                backgroundColor: color.withValues(alpha: 0.12),
+                child: Icon(icon, color: color, size: 20),
               ),
 
               const SizedBox(width: 12),
@@ -646,8 +613,7 @@ class _CategoryRow extends StatelessWidget {
               value: percentage.clamp(0.0, 1.0),
               minHeight: 7,
               backgroundColor: AppColors.background,
-              valueColor:
-                  AlwaysStoppedAnimation<Color>(color),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
         ],

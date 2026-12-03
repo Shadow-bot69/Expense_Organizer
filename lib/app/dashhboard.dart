@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 import '../style/style.dart';
 import '../models/transaction_model.dart';
 import '../providers/money_provider.dart';
+import '../providers/profile_settings_provider.dart';
+import '../utils/currency_formatter.dart';
+import '../widgets/api_status_banner.dart';
 
 class DashboardScreen extends StatelessWidget {
   final ValueChanged<int>? onNavigate;
@@ -11,10 +14,6 @@ class DashboardScreen extends StatelessWidget {
     super.key,
     this.onNavigate,
   });
-
-  String formatAmount(double amount) {
-    return 'Rs. ${amount.toStringAsFixed(0)}';
-  }
 
   String formatDate(DateTime date) {
     if (DateUtils.isSameDay(date, DateTime.now())) {
@@ -59,6 +58,11 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final moneyProvider = context.watch<MoneyProvider>();
+    final profileSettings = context.watch<ProfileSettingsProvider>();
+    String formatAmount(double amount) => CurrencyFormatter.format(
+      amount,
+      profileSettings.currencyCode,
+    );
 
     final recentTransactions =
         moneyProvider.transactions.take(3).toList();
@@ -91,6 +95,10 @@ class DashboardScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ApiStatusBanner(
+              isLoading: moneyProvider.isLoading,
+              error: moneyProvider.error,
+            ),
             // Welcome heading
             const Text(
               'Welcome back!',

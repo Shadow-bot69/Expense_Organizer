@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import '../style/style.dart';
 import '../models/bill_model.dart';
 import '../providers/money_provider.dart';
+import '../providers/profile_settings_provider.dart';
+import '../utils/currency_formatter.dart';
+import '../widgets/api_status_banner.dart';
 
 class BillsScreen extends StatefulWidget {
   const BillsScreen({super.key});
@@ -23,11 +26,6 @@ class _BillsScreenState extends State<BillsScreen> {
     'Subscription',
     'Other',
   ];
-
-  // Format currency
-  String formatAmount(double amount) {
-    return 'Rs. ${amount.toStringAsFixed(0)}';
-  }
 
   // Format date
   String formatDate(DateTime date) {
@@ -52,13 +50,18 @@ class _BillsScreenState extends State<BillsScreen> {
     final result = await showBillDialog();
 
     if (result != null && mounted) {
-      context.read<MoneyProvider>().addBill(result);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Bill added successfully!'),
-        ),
-      );
+      try {
+        await context.read<MoneyProvider>().addBill(result);
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Bill added successfully!')));
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add bill: $error')),
+        );
+      }
     }
   }
 
@@ -67,28 +70,27 @@ class _BillsScreenState extends State<BillsScreen> {
     final result = await showBillDialog(bill: bill);
 
     if (result != null && mounted) {
-      context.read<MoneyProvider>().updateBill(
-            bill,
-            result,
-          );
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Bill updated successfully!'),
-        ),
-      );
+      try {
+        await context.read<MoneyProvider>().updateBill(bill, result);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bill updated successfully!')),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update bill: $error')),
+        );
+      }
     }
   }
 
   // Reusable add/edit bill dialog
-  Future<BillModel?> showBillDialog({
-    BillModel? bill,
-  }) async {
+  Future<BillModel?> showBillDialog({BillModel? bill}) async {
     final isEditing = bill != null;
+    final currencySymbol = context.read<ProfileSettingsProvider>().currencySymbol;
 
-    final titleController = TextEditingController(
-      text: bill?.title ?? '',
-    );
+    final titleController = TextEditingController(text: bill?.title ?? '');
 
     final amountController = TextEditingController(
       text: bill?.amount.toString() ?? '',
@@ -105,9 +107,7 @@ class _BillsScreenState extends State<BillsScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: Text(
-                isEditing ? 'Edit Bill' : 'Add New Bill',
-              ),
+              title: Text(isEditing ? 'Edit Bill' : 'Add New Bill'),
               content: SingleChildScrollView(
                 child: Form(
                   key: formKey,
@@ -136,19 +136,16 @@ class _BillsScreenState extends State<BillsScreen> {
                       // Bill amount
                       TextFormField(
                         controller: amountController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(
+                        keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (Rs.)',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.currency_rupee),
+                        decoration: InputDecoration(
+                          labelText: 'Amount ($currencySymbol)',
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.payments_outlined),
                         ),
                         validator: (value) {
-                          final amount = double.tryParse(
-                            value?.trim() ?? '',
-                          );
+                          final amount = double.tryParse(value?.trim() ?? '');
 
                           if (amount == null || amount <= 0) {
                             return 'Enter a valid amount';
@@ -162,7 +159,7 @@ class _BillsScreenState extends State<BillsScreen> {
 
                       // Bill category
                       DropdownButtonFormField<String>(
-                        value: categories.contains(category)
+                        initialValue: categories.contains(category)
                             ? category
                             : 'Other',
                         decoration: const InputDecoration(
@@ -210,8 +207,7 @@ class _BillsScreenState extends State<BillsScreen> {
                             prefixIcon: Icon(Icons.calendar_month),
                           ),
                           child: Row(
-                            mainAxisAlignment:
-                                MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(formatDate(selectedDueDate)),
                               const Icon(Icons.date_range),
@@ -239,18 +235,14 @@ class _BillsScreenState extends State<BillsScreen> {
                         BillModel(
                           title: titleController.text.trim(),
                           category: category,
-                          amount: double.parse(
-                            amountController.text.trim(),
-                          ),
+                          amount: double.parse(amountController.text.trim()),
                           dueDate: selectedDueDate,
                           isPaid: bill?.isPaid ?? false,
                         ),
                       );
                     }
                   },
-                  child: Text(
-                    isEditing ? 'Update' : 'Add Bill',
-                  ),
+                  child: Text(isEditing ? 'Update' : 'Add Bill'),
                 ),
               ],
             );
@@ -272,9 +264,7 @@ class _BillsScreenState extends State<BillsScreen> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Delete Bill?'),
-          content: Text(
-            'Do you want to delete "${bill.title}"?',
-          ),
+          content: Text('Do you want to delete "${bill.title}"?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -288,9 +278,7 @@ class _BillsScreenState extends State<BillsScreen> {
               },
               child: const Text(
                 'Delete',
-                style: TextStyle(
-                  color: AppColors.red,
-                ),
+                style: TextStyle(color: AppColors.red),
               ),
             ),
           ],
@@ -299,29 +287,39 @@ class _BillsScreenState extends State<BillsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      context.read<MoneyProvider>().deleteBill(bill);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Bill deleted successfully!'),
-        ),
-      );
+      try {
+        await context.read<MoneyProvider>().deleteBill(bill);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bill deleted successfully!')),
+        );
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete bill: $error')),
+        );
+      }
     }
   }
 
   // Mark a bill as paid or unpaid
-  void togglePaidStatus(BillModel bill) {
-    context.read<MoneyProvider>().toggleBillPaid(bill);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          bill.isPaid
-              ? 'Bill marked as unpaid'
-              : 'Bill marked as paid',
+  Future<void> togglePaidStatus(BillModel bill) async {
+    try {
+      await context.read<MoneyProvider>().toggleBillPaid(bill);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            bill.isPaid ? 'Bill marked as unpaid' : 'Bill marked as paid',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update bill status: $error')),
+      );
+    }
   }
 
   // Get due date status
@@ -352,6 +350,11 @@ class _BillsScreenState extends State<BillsScreen> {
   @override
   Widget build(BuildContext context) {
     final moneyProvider = context.watch<MoneyProvider>();
+    final profileSettings = context.watch<ProfileSettingsProvider>();
+    String formatAmount(double amount) => CurrencyFormatter.format(
+      amount,
+      profileSettings.currencyCode,
+    );
     final allBills = moneyProvider.bills;
 
     final filteredBills = getFilteredBills(allBills);
@@ -363,10 +366,7 @@ class _BillsScreenState extends State<BillsScreen> {
       appBar: AppBar(
         title: const Text(
           'Bills & Reminders',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.text,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text),
         ),
         actions: [
           IconButton(
@@ -387,12 +387,13 @@ class _BillsScreenState extends State<BillsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ApiStatusBanner(
+              isLoading: moneyProvider.isLoading,
+              error: moneyProvider.error,
+            ),
             const Text(
               'Manage your upcoming payments',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.grey,
-              ),
+              style: TextStyle(fontSize: 14, color: AppColors.grey),
             ),
 
             const SizedBox(height: 20),
@@ -454,9 +455,7 @@ class _BillsScreenState extends State<BillsScreen> {
                   selected: isSelected,
                   selectedColor: AppColors.lightPurple,
                   labelStyle: TextStyle(
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.grey,
+                    color: isSelected ? AppColors.primary : AppColors.grey,
                     fontWeight: FontWeight.w600,
                   ),
                   onSelected: (selected) {
@@ -477,9 +476,7 @@ class _BillsScreenState extends State<BillsScreen> {
                   padding: EdgeInsets.all(30),
                   child: Text(
                     'No bills found.',
-                    style: TextStyle(
-                      color: AppColors.grey,
-                    ),
+                    style: TextStyle(color: AppColors.grey),
                   ),
                 ),
               )
@@ -532,10 +529,7 @@ class _BillSummaryCard extends StatelessWidget {
           CircleAvatar(
             radius: 24,
             backgroundColor: background,
-            child: Icon(
-              icon,
-              color: color,
-            ),
+            child: Icon(icon, color: color),
           ),
 
           const SizedBox(width: 15),
@@ -546,10 +540,7 @@ class _BillSummaryCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.grey,
-                  ),
+                  style: const TextStyle(fontSize: 13, color: AppColors.grey),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -594,10 +585,7 @@ class _BillCountCard extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.grey,
-            ),
+            style: const TextStyle(fontSize: 13, color: AppColors.grey),
           ),
           const SizedBox(height: 8),
           Text(
@@ -654,15 +642,16 @@ class _BillTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOverdue = !bill.isPaid &&
+    final isOverdue =
+        !bill.isPaid &&
         DateUtils.dateOnly(bill.dueDate)
             .isBefore(DateUtils.dateOnly(DateTime.now()));
 
     final statusColor = bill.isPaid
         ? AppColors.green
         : isOverdue
-            ? AppColors.red
-            : AppColors.primary;
+        ? AppColors.red
+        : AppColors.primary;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -681,9 +670,7 @@ class _BillTile extends StatelessWidget {
                 : AppColors.lightRed,
             child: Icon(
               getCategoryIcon(),
-              color: bill.isPaid
-                  ? AppColors.green
-                  : AppColors.red,
+              color: bill.isPaid ? AppColors.green : AppColors.red,
             ),
           ),
 
@@ -706,10 +693,7 @@ class _BillTile extends StatelessWidget {
 
                 Text(
                   '${bill.category} • Due: $dueDate',
-                  style: const TextStyle(
-                    color: AppColors.grey,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: AppColors.grey, fontSize: 12),
                 ),
 
                 const SizedBox(height: 5),
@@ -743,16 +727,12 @@ class _BillTile extends StatelessWidget {
 
               IconButton(
                 onPressed: onTogglePaid,
-                tooltip: bill.isPaid
-                    ? 'Mark as unpaid'
-                    : 'Mark as paid',
+                tooltip: bill.isPaid ? 'Mark as unpaid' : 'Mark as paid',
                 icon: Icon(
                   bill.isPaid
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
-                  color: bill.isPaid
-                      ? AppColors.green
-                      : AppColors.grey,
+                  color: bill.isPaid ? AppColors.green : AppColors.grey,
                 ),
               ),
             ],
@@ -782,11 +762,7 @@ class _BillTile extends StatelessWidget {
                 value: 'delete',
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.delete_outline,
-                      color: AppColors.red,
-                      size: 20,
-                    ),
+                    Icon(Icons.delete_outline, color: AppColors.red, size: 20),
                     SizedBox(width: 10),
                     Text(
                       'Delete',

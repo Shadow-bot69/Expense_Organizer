@@ -5,13 +5,23 @@ import 'widgets/nav_button.dart';
 import 'app/transaction.dart';
 import 'app/bill.dart';
 import 'app/report.dart';
+import 'app/profile.dart';
 import 'package:provider/provider.dart';
 import 'providers/money_provider.dart';
+import 'providers/profile_settings_provider.dart';
+import 'services/notifications.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await NotificationService.initialize();
+
   runApp(
-    ChangeNotifierProvider(
-      create: (context) => MoneyProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => MoneyProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileSettingsProvider()),
+      ],
       child: const MyApp(),
     ),
   );
@@ -49,15 +59,11 @@ class _MainNavigationState extends State<MainNavigation> {
     super.initState();
 
     screens = [
-      DashboardScreen(
-        onNavigate: navigateToTab,
-      ),
+      DashboardScreen(onNavigate: navigateToTab),
       const TransactionsScreen(),
       const BillsScreen(),
       const ReportsScreen(),
-      const PlaceholderScreen(
-        title: 'Profile',
-      ),
+      const ProfileScreen(),
     ];
   }
 
@@ -75,48 +81,11 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: selectedIndex,
-        children: screens,
-      ),
+      body: IndexedStack(index: selectedIndex, children: screens),
 
       bottomNavigationBar: CustomBottomNav(
         selectedIndex: selectedIndex,
         onItemSelected: navigateToTab,
-      ),
-    );
-  }
-}
-
-// Temporary screen until the Profile tab is developed
-class PlaceholderScreen extends StatelessWidget {
-  final String title;
-
-  const PlaceholderScreen({
-    super.key,
-    required this.title,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.text,
-          ),
-        ),
-      ),
-      body: Center(
-        child: Text(
-          '$title screen will be available soon.',
-          style: const TextStyle(
-            color: AppColors.grey,
-            fontSize: 16,
-          ),
-        ),
       ),
     );
   }
