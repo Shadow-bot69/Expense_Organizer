@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../style/style.dart';
 import '../models/bill_model.dart';
 import '../providers/money_provider.dart';
@@ -84,176 +85,21 @@ class _BillsScreenState extends State<BillsScreen> {
     }
   }
 
-  // Reusable add/edit bill dialog
-  Future<BillModel?> showBillDialog({BillModel? bill}) async {
-    final isEditing = bill != null;
-    final currencySymbol = context.read<ProfileSettingsProvider>().currencySymbol;
+  // Reusable add/edit bill dialog. The dialog widget owns its controllers
+  // and disposes them only when the dialog route is fully removed.
+  Future<BillModel?> showBillDialog({BillModel? bill}) {
+    final currencySymbol =
+        context.read<ProfileSettingsProvider>().currencySymbol;
 
-    final titleController = TextEditingController(text: bill?.title ?? '');
-
-    final amountController = TextEditingController(
-      text: bill?.amount.toString() ?? '',
-    );
-
-    final formKey = GlobalKey<FormState>();
-
-    String category = bill?.category ?? 'Rent';
-    DateTime selectedDueDate = bill?.dueDate ?? DateTime.now();
-
-    final result = await showDialog<BillModel>(
+    return showDialog<BillModel>(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text(isEditing ? 'Edit Bill' : 'Add New Bill'),
-              content: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Bill title
-                      TextFormField(
-                        controller: titleController,
-                        decoration: const InputDecoration(
-                          labelText: 'Bill Name',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.receipt_long),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter a bill name';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Bill amount
-                      TextFormField(
-                        controller: amountController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Amount ($currencySymbol)',
-                          border: const OutlineInputBorder(),
-                          prefixIcon: const Icon(Icons.payments_outlined),
-                        ),
-                        validator: (value) {
-                          final amount = double.tryParse(value?.trim() ?? '');
-
-                          if (amount == null || amount <= 0) {
-                            return 'Enter a valid amount';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Bill category
-                      DropdownButtonFormField<String>(
-                        initialValue: categories.contains(category)
-                            ? category
-                            : 'Other',
-                        decoration: const InputDecoration(
-                          labelText: 'Category',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.category_outlined),
-                        ),
-                        items: categories.map((item) {
-                          return DropdownMenuItem<String>(
-                            value: item,
-                            child: Text(item),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              category = value;
-                            });
-                          }
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Due date selector
-                      InkWell(
-                        onTap: () async {
-                          final pickedDate = await showDatePicker(
-                            context: dialogContext,
-                            initialDate: selectedDueDate,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime(2100),
-                          );
-
-                          if (pickedDate != null) {
-                            setDialogState(() {
-                              selectedDueDate = pickedDate;
-                            });
-                          }
-                        },
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Due Date',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.calendar_month),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(formatDate(selectedDueDate)),
-                              const Icon(Icons.date_range),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
-                  child: const Text('Cancel'),
-                ),
-
-                ElevatedButton(
-                  onPressed: () {
-                    if (formKey.currentState!.validate()) {
-                      Navigator.pop(
-                        dialogContext,
-                        BillModel(
-                          title: titleController.text.trim(),
-                          category: category,
-                          amount: double.parse(amountController.text.trim()),
-                          dueDate: selectedDueDate,
-                          isPaid: bill?.isPaid ?? false,
-                        ),
-                      );
-                    }
-                  },
-                  child: Text(isEditing ? 'Update' : 'Add Bill'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _BillDialog(
+        bill: bill,
+        categories: categories,
+        currencySymbol: currencySymbol,
+        formatDate: formatDate,
+      ),
     );
-
-    titleController.dispose();
-    amountController.dispose();
-
-    return result;
   }
 
   // Delete a bill after confirmation
@@ -494,6 +340,191 @@ class _BillsScreenState extends State<BillsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+// Stateful dialog owns its TextEditingControllers for the full dialog lifetime.
+class _BillDialog extends StatefulWidget {
+  final BillModel? bill;
+  final List<String> categories;
+  final String currencySymbol;
+  final String Function(DateTime) formatDate;
+
+  const _BillDialog({
+    required this.bill,
+    required this.categories,
+    required this.currencySymbol,
+    required this.formatDate,
+  });
+
+  @override
+  State<_BillDialog> createState() => _BillDialogState();
+}
+
+class _BillDialogState extends State<_BillDialog> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _amountController;
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  late String _category;
+  late DateTime _selectedDueDate;
+
+  bool get _isEditing => widget.bill != null;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _titleController = TextEditingController(
+      text: widget.bill?.title ?? '',
+    );
+    _amountController = TextEditingController(
+      text: widget.bill?.amount.toString() ?? '',
+    );
+
+    _category = widget.bill?.category ?? 'Rent';
+    _selectedDueDate = widget.bill?.dueDate ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectDueDate() async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _selectedDueDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+
+    if (!mounted || pickedDate == null) return;
+
+    setState(() {
+      _selectedDueDate = pickedDate;
+    });
+  }
+
+  void _saveBill() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final bill = widget.bill;
+
+    Navigator.of(context).pop(
+      BillModel(
+        id: bill?.id,
+        title: _titleController.text.trim(),
+        category: _category,
+        amount: double.parse(_amountController.text.trim()),
+        dueDate: _selectedDueDate,
+        isPaid: bill?.isPaid ?? false,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(_isEditing ? 'Edit Bill' : 'Add New Bill'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _titleController,
+                decoration: const InputDecoration(
+                  labelText: 'Bill Name',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.receipt_long),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter a bill name';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 15),
+              TextFormField(
+                controller: _amountController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Amount (${widget.currencySymbol})',
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.payments_outlined),
+                ),
+                validator: (value) {
+                  final amount = double.tryParse(value?.trim() ?? '');
+                  if (amount == null || amount <= 0) {
+                    return 'Enter a valid amount';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 15),
+              DropdownButtonFormField<String>(
+                initialValue: widget.categories.contains(_category)
+                    ? _category
+                    : 'Other',
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.category_outlined),
+                ),
+                items: widget.categories.map((item) {
+                  return DropdownMenuItem<String>(
+                    value: item,
+                    child: Text(item),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _category = value;
+                  });
+                },
+              ),
+              const SizedBox(height: 15),
+              InkWell(
+                onTap: _selectDueDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Due Date',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.calendar_month),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(widget.formatDate(_selectedDueDate)),
+                      const Icon(Icons.date_range),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _saveBill,
+          child: Text(_isEditing ? 'Update' : 'Add Bill'),
+        ),
+      ],
     );
   }
 }

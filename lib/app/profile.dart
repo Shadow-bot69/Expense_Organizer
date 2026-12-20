@@ -4,14 +4,61 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../providers/auth_provider.dart';
 import '../providers/money_provider.dart';
 import '../providers/profile_settings_provider.dart';
 import '../style/style.dart';
 import '../utils/currency_formatter.dart';
 import '../widgets/api_status_banner.dart';
+import 'auth_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+
+    if (auth.isInitializing) {
+      return const Scaffold(
+        appBar: _ProfileAppBar(),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (!auth.isAuthenticated) {
+      return Scaffold(
+        appBar: const _ProfileAppBar(),
+        body: const AuthScreen(),
+      );
+    }
+
+    return const _SignedInProfile();
+  }
+}
+
+class _ProfileAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const _ProfileAppBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBar(
+      title: const Text(
+        'Profile',
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: AppColors.text,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+}
+
+class _SignedInProfile extends StatelessWidget {
+  const _SignedInProfile();
 
   Future<void> _editPersonalInformation(
     BuildContext context,
@@ -114,14 +161,50 @@ class ProfileScreen extends StatelessWidget {
     emailController.dispose();
   }
 
+  Future<void> _confirmLogout(
+    BuildContext context,
+    AuthProvider auth,
+  ) async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('Are you sure you want to log out of MoneyMate?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout != true) return;
+
+    try {
+      await auth.logout();
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not log out: $error')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final settings = context.watch<ProfileSettingsProvider>();
     final moneyProvider = context.watch<MoneyProvider>();
 
-    if (settings.isLoading) {
+    if (settings.isLoading || moneyProvider.isLoading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Profile')),
+        appBar: const _ProfileAppBar(),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -135,15 +218,7 @@ class ProfileScreen extends StatelessWidget {
         : settings.name.trim()[0].toUpperCase();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Profile',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.text,
-          ),
-        ),
-      ),
+      appBar: const _ProfileAppBar(),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -153,7 +228,6 @@ class ProfileScreen extends StatelessWidget {
               isLoading: moneyProvider.isLoading,
               error: settings.error ?? moneyProvider.error,
             ),
-            // Profile header and personal information.
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(20),
@@ -269,24 +343,23 @@ class ProfileScreen extends StatelessWidget {
                         );
                       }).toList(),
                       onChanged: (value) {
-                        if (value != null) {
-                          unawaited(() async {
-                            try {
-                              await settings.updateCurrency(
-                                value,
-                                bills: moneyProvider.bills,
+                        if (value == null) return;
+                        unawaited(() async {
+                          try {
+                            await settings.updateCurrency(
+                              value,
+                              bills: moneyProvider.bills,
+                            );
+                          } catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Could not save currency: $error'),
+                                ),
                               );
-                            } catch (error) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Could not save currency: $error'),
-                                  ),
-                                );
-                              }
                             }
-                          }());
-                        }
+                          }
+                        }());
                       },
                     ),
                     const SizedBox(height: 8),
@@ -325,7 +398,9 @@ class ProfileScreen extends StatelessWidget {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Could not save notification setting: $error'),
+                            content: Text(
+                              'Could not save notification setting: $error',
+                            ),
                           ),
                         );
                       }
@@ -343,6 +418,24 @@ class ProfileScreen extends StatelessWidget {
                       : 'Receive reminders one day before and on bill due dates.',
                 ),
                 activeTrackColor: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: auth.isBusy
+                    ? null
+                    : () => _confirmLogout(context, auth),
+                icon: const Icon(Icons.logout, color: AppColors.red),
+                label: const Text(
+                  'Log out',
+                  style: TextStyle(color: AppColors.red),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.lightRed),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
               ),
             ),
           ],

@@ -6,6 +6,8 @@ import '../services/notifications.dart';
 import '../utils/currency_formatter.dart';
 
 class ProfileSettingsProvider extends ChangeNotifier {
+  // Used only once to transfer preferences from the previous local-storage
+  // version into MySQL. New settings are saved through ApiService.
   final SharedPreferencesAsync _legacyStorage = SharedPreferencesAsync();
 
   static const String _nameKey = 'moneymate_profile_name';
@@ -77,14 +79,11 @@ class ProfileSettingsProvider extends ChangeNotifier {
 
     if (!hasLegacyData) return;
 
+    // Signup now supplies the account's name and email. Do not overwrite those
+    // verified account details with stale profile values from the old local-only
+    // version. Only migrate the non-identity preferences.
     await ApiService.importLegacyData(
-      migrationKey: 'legacy-profile-settings-v1',
-      profile: (oldName != null || oldEmail != null)
-          ? {
-              if (oldName != null) 'name': oldName,
-              if (oldEmail != null) 'email': oldEmail,
-            }
-          : null,
+      migrationKey: 'legacy-profile-settings-v2',
       settings: (oldCurrency != null || oldNotifications != null)
           ? {
               if (oldCurrency != null) 'currencyCode': oldCurrency,

@@ -109,215 +109,23 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     }
   }
 
-  // Reusable add/edit transaction dialog
+  // Reusable add/edit transaction dialog.
+  // The dialog widget owns its controllers and disposes them only when
+  // Flutter removes the dialog from the widget tree.
   Future<TransactionModel?> showTransactionDialog({
     TransactionModel? transaction,
-  }) async {
-    final isEditing = transaction != null;
-    final currencySymbol = context.read<ProfileSettingsProvider>().currencySymbol;
+  }) {
+    final currencySymbol =
+        context.read<ProfileSettingsProvider>().currencySymbol;
 
-    final titleController = TextEditingController(
-      text: transaction?.title ?? '',
-    );
-
-    final amountController = TextEditingController(
-      text: transaction?.amount.toString() ?? '',
-    );
-
-    final formKey = GlobalKey<FormState>();
-
-    String type = transaction == null
-        ? 'Expense'
-        : transaction.isIncome
-        ? 'Income'
-        : 'Expense';
-
-    String category =
-        transaction?.category ?? (type == 'Income' ? 'Salary' : 'Food');
-
-    // Use the original date when editing, or today's date when adding.
-    DateTime selectedDate = transaction?.date ?? DateTime.now();
-
-    final result = await showDialog<TransactionModel>(
+    return showDialog<TransactionModel>(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final categories = getCategories(type);
-
-            return AlertDialog(
-              title: Text(isEditing ? 'Edit Transaction' : 'Add Transaction'),
-              content: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Transaction title
-                      TextFormField(
-                        controller: titleController,
-                        decoration: const InputDecoration(
-                          labelText: 'Transaction Title',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.edit),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter a title';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Transaction amount
-                      TextFormField(
-                        controller: amountController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Amount ($currencySymbol)',
-                          border: const OutlineInputBorder(),
-                          prefixIcon: const Icon(Icons.payments_outlined),
-                        ),
-                        validator: (value) {
-                          final amount = double.tryParse(value?.trim() ?? '');
-
-                          if (amount == null || amount <= 0) {
-                            return 'Enter a valid amount';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Transaction type
-                      DropdownButtonFormField<String>(
-                        initialValue: type,
-                        decoration: const InputDecoration(
-                          labelText: 'Transaction Type',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: ['Income', 'Expense'].map((item) {
-                          return DropdownMenuItem<String>(
-                            value: item,
-                            child: Text(item),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              type = value;
-                              category = value == 'Income' ? 'Salary' : 'Food';
-                            });
-                          }
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Transaction category
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(type),
-                        initialValue: categories.contains(category)
-                            ? category
-                            : categories.first,
-                        decoration: const InputDecoration(
-                          labelText: 'Category',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: categories.map((item) {
-                          return DropdownMenuItem<String>(
-                            value: item,
-                            child: Text(item),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              category = value;
-                            });
-                          }
-                        },
-                      ),
-
-                      const SizedBox(height: 15),
-
-                      // Transaction date
-                      InkWell(
-                        onTap: () async {
-                          final pickedDate = await showDatePicker(
-                            context: context,
-                            initialDate: selectedDate,
-                            firstDate: DateTime(1900),
-                            lastDate: DateTime(2100),
-                          );
-
-                          if (pickedDate != null) {
-                            setDialogState(() {
-                              selectedDate = pickedDate;
-                            });
-                          }
-                        },
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Transaction Date',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.calendar_month),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(formatDate(selectedDate)),
-                              const Icon(Icons.date_range),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    if (formKey.currentState!.validate()) {
-                      Navigator.pop(
-                        dialogContext,
-                        TransactionModel(
-                          title: titleController.text.trim(),
-                          category: category,
-                          amount: double.parse(amountController.text.trim()),
-                          date: selectedDate,
-                          isIncome: type == 'Income',
-                        ),
-                      );
-                    }
-                  },
-                  child: Text(isEditing ? 'Update' : 'Add'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _TransactionDialog(
+        transaction: transaction,
+        currencySymbol: currencySymbol,
+        formatDate: formatDate,
+      ),
     );
-
-    titleController.dispose();
-    amountController.dispose();
-
-    return result;
   }
 
   // Delete transaction
@@ -373,7 +181,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       amount,
       profileSettings.currencyCode,
     );
-
 
     final filteredTransactions = getFilteredTransactions(
       moneyProvider.transactions,
@@ -502,6 +309,234 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// Add/edit transaction dialog. Keeping the controllers inside this
+// StatefulWidget prevents them from being disposed while TextFormFields
+// are still being removed during the dialog closing animation.
+class _TransactionDialog extends StatefulWidget {
+  final TransactionModel? transaction;
+  final String currencySymbol;
+  final String Function(DateTime date) formatDate;
+
+  const _TransactionDialog({
+    required this.transaction,
+    required this.currencySymbol,
+    required this.formatDate,
+  });
+
+  @override
+  State<_TransactionDialog> createState() => _TransactionDialogState();
+}
+
+class _TransactionDialogState extends State<_TransactionDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titleController;
+  late final TextEditingController _amountController;
+  late String _type;
+  late String _category;
+  late DateTime _selectedDate;
+
+  bool get _isEditing => widget.transaction != null;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final transaction = widget.transaction;
+    _titleController = TextEditingController(
+      text: transaction?.title ?? '',
+    );
+    _amountController = TextEditingController(
+      text: transaction?.amount.toString() ?? '',
+    );
+
+    _type = transaction == null
+        ? 'Expense'
+        : transaction.isIncome
+            ? 'Income'
+            : 'Expense';
+    _category = transaction?.category ??
+        (_type == 'Income' ? 'Salary' : 'Food');
+    _selectedDate = transaction?.date ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  List<String> _getCategories() {
+    if (_type == 'Income') {
+      return ['Salary', 'Freelance', 'Business', 'Other'];
+    }
+
+    return [
+      'Food',
+      'Transport',
+      'Shopping',
+      'Bills',
+      'Entertainment',
+      'Health',
+      'Other',
+    ];
+  }
+
+  Future<void> _selectDate() async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+
+    if (!mounted || pickedDate == null) return;
+
+    setState(() {
+      _selectedDate = pickedDate;
+    });
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+
+    Navigator.of(context).pop(
+      TransactionModel(
+        title: _titleController.text.trim(),
+        category: _category,
+        amount: double.parse(_amountController.text.trim()),
+        date: _selectedDate,
+        isIncome: _type == 'Income',
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = _getCategories();
+
+    return AlertDialog(
+      title: Text(_isEditing ? 'Edit Transaction' : 'Add Transaction'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _titleController,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Transaction Title',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.edit),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter a title';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 15),
+              TextFormField(
+                controller: _amountController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Amount (${widget.currencySymbol})',
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.payments_outlined),
+                ),
+                validator: (value) {
+                  final amount = double.tryParse(value?.trim() ?? '');
+                  if (amount == null || !amount.isFinite || amount <= 0) {
+                    return 'Enter a valid amount';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 15),
+              DropdownButtonFormField<String>(
+                initialValue: _type,
+                decoration: const InputDecoration(
+                  labelText: 'Transaction Type',
+                  border: OutlineInputBorder(),
+                ),
+                items: ['Income', 'Expense'].map((item) {
+                  return DropdownMenuItem<String>(
+                    value: item,
+                    child: Text(item),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _type = value;
+                    _category = value == 'Income' ? 'Salary' : 'Food';
+                  });
+                },
+              ),
+              const SizedBox(height: 15),
+              DropdownButtonFormField<String>(
+                key: ValueKey(_type),
+                initialValue: categories.contains(_category)
+                    ? _category
+                    : categories.first,
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                  border: OutlineInputBorder(),
+                ),
+                items: categories.map((item) {
+                  return DropdownMenuItem<String>(
+                    value: item,
+                    child: Text(item),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _category = value;
+                  });
+                },
+              ),
+              const SizedBox(height: 15),
+              InkWell(
+                onTap: _selectDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Transaction Date',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.calendar_month),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(widget.formatDate(_selectedDate)),
+                      const Icon(Icons.date_range),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          child: Text(_isEditing ? 'Update' : 'Add'),
+        ),
+      ],
     );
   }
 }

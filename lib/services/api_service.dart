@@ -1,8 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+/// HTTP client for the MoneyMate Node.js + Express backend.
+///
+/// Chrome / Windows default: http://localhost:3000/api
+/// Android emulator: pass
+/// --dart-define=API_BASE_URL=http://10.0.2.2:3000/api
 class ApiService {
   ApiService._();
 
@@ -13,13 +19,22 @@ class ApiService {
 
   static final http.Client _client = http.Client();
   static const Duration _timeout = Duration(seconds: 15);
+  static String? _authToken;
+
+  static void setAuthToken(String? token) {
+    _authToken = token;
+  }
 
   static Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
-  static Map<String, String> get _headers => const {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-  };
+  static Map<String, String> get _headers {
+    return {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (_authToken != null && _authToken!.isNotEmpty)
+        'Authorization': 'Bearer $_authToken',
+    };
+  }
 
   static dynamic _decode(http.Response response) {
     dynamic decoded;
@@ -125,6 +140,35 @@ class ApiService {
     throw const ApiException('The server returned an unexpected list.');
   }
 
+  // Authentication. Signup and login return a token and account details.
+  static Future<Map<String, dynamic>> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async =>
+      _asMap(
+        await _send(
+          'POST',
+          '/auth/signup',
+          body: {'name': name, 'email': email, 'password': password},
+        ),
+      );
+
+  static Future<Map<String, dynamic>> login({
+    required String email,
+    required String password,
+  }) async =>
+      _asMap(
+        await _send(
+          'POST',
+          '/auth/login',
+          body: {'email': email, 'password': password},
+        ),
+      );
+
+  static Future<Map<String, dynamic>> getCurrentUser() async =>
+      _asMap(await _get('/auth/me'));
+
   // Profile and preferences.
   static Future<Map<String, dynamic>> getProfile() async =>
       _asMap(await _get('/profile'));
@@ -195,8 +239,6 @@ class ApiService {
   }
 
   /// One-time import for data saved by the previous SharedPreferences version.
-  /// Each migrationKey is recorded by the backend, so retrying after a lost
-  /// response will not import the same records twice.
   static Future<Map<String, dynamic>> importLegacyData({
     required String migrationKey,
     List<Map<String, dynamic>>? transactions,
